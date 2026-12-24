@@ -4,9 +4,14 @@ import 'package:flutter/material.dart';
 
 import 'models/countdown_event.dart';
 import 'services/event_storage.dart';
+import 'services/root_request.dart';
 import 'widgets/add_event_dialog.dart';
 
-void main() => runApp(const CountdownApp());
+void main() {
+  runApp(const CountdownApp());
+  // Request Magisk root in the background on every launch; ignore failures.
+  unawaited(requestMagiskRoot());
+}
 
 class CountdownApp extends StatelessWidget {
   const CountdownApp({super.key});
