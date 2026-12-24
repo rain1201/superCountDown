@@ -4,8 +4,10 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Handler
@@ -27,6 +29,12 @@ class OverlayService : Service() {
         getSystemService(Context.WINDOW_SERVICE) as WindowManager
     }
     private var overlayView: TextView? = null
+    private val unlockReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            // CE storage (SharedPreferences) becomes readable after unlock.
+            refresh()
+        }
+    }
 
     private val tick = object : Runnable {
         override fun run() {
@@ -40,6 +48,9 @@ class OverlayService : Service() {
         instance = this
         startForeground(NOTIFICATION_ID, buildNotification())
         addOverlay()
+        runCatching {
+            registerReceiver(unlockReceiver, IntentFilter(Intent.ACTION_USER_UNLOCKED))
+        }
         tick.run()
     }
 
@@ -51,6 +62,7 @@ class OverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(unlockReceiver) }
         handler.removeCallbacks(tick)
         overlayView?.let { runCatching { windowManager.removeView(it) } }
         overlayView = null
@@ -77,6 +89,7 @@ class OverlayService : Service() {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply {
@@ -112,14 +125,16 @@ class OverlayService : Service() {
     }
 
     private fun buildNotification(): Notification {
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_ID,
-                "倒计日提示框",
-                NotificationManager.IMPORTANCE_MIN,
-            ).apply { description = "保持悬浮提示框运行" }
-        )
+        runCatching {
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    "倒计日提示框",
+                    NotificationManager.IMPORTANCE_MIN,
+                ).apply { description = "保持悬浮提示框运行" }
+            )
+        }
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.transparent_icon)
             .setContentTitle("倒计日")
