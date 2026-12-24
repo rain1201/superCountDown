@@ -4,13 +4,23 @@ import 'package:flutter/material.dart';
 
 import 'models/countdown_event.dart';
 import 'services/event_storage.dart';
+import 'services/root_overlay.dart';
 import 'services/root_request.dart';
 import 'widgets/add_event_dialog.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const CountdownApp());
-  // Request Magisk root in the background on every launch; ignore failures.
-  unawaited(requestMagiskRoot());
+  // Request Magisk root, then keep a click-through countdown overlay on top.
+  unawaited(_initRootOverlay());
+}
+
+Future<void> _initRootOverlay() async {
+  // Let Flutter plugins finish initializing before starting a foreground service.
+  await Future<void>.delayed(const Duration(seconds: 2));
+  if (await requestMagiskRoot()) {
+    await startRootOverlay();
+  }
 }
 
 class CountdownApp extends StatelessWidget {
@@ -55,15 +65,22 @@ class _CountdownHomePageState extends State<CountdownHomePage>
   }
 
   Future<void> _load() async {
-    final storage = await EventStorage.open();
-    if (!mounted) return;
-    final loaded = storage.load();
-    setState(() {
-      _storage = storage;
-      _events
-        ..clear()
-        ..addAll(loaded);
-    });
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        final storage = await EventStorage.open();
+        if (!mounted) return;
+        final loaded = storage.load();
+        setState(() {
+          _storage = storage;
+          _events
+            ..clear()
+            ..addAll(loaded);
+        });
+        return;
+      } catch (_) {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      }
+    }
   }
 
   @override
@@ -78,7 +95,10 @@ class _CountdownHomePageState extends State<CountdownHomePage>
     super.dispose();
   }
 
-  Future<void> _save() => _storage?.save(_events) ?? Future<void>.value();
+  Future<void> _save() async {
+    await _storage?.save(_events);
+    await refreshRootOverlay();
+  }
 
   Future<void> _addEvent() async {
     await _ready;
