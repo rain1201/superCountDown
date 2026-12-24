@@ -20,7 +20,7 @@ class _AddEventDialog extends StatefulWidget {
 class _AddEventDialogState extends State<_AddEventDialog> {
   final TextEditingController _titleController = TextEditingController();
   late final DateTime _now;
-  late final DateTime _date;
+  late DateTime _date;
   late TimeOfDay _time;
   String? _error;
 
