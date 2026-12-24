@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../models/countdown_event.dart';
@@ -19,45 +20,75 @@ class _AddEventDialog extends StatefulWidget {
 
 class _AddEventDialogState extends State<_AddEventDialog> {
   final TextEditingController _titleController = TextEditingController();
+  late final FixedExtentScrollController _daysController;
+  late final FixedExtentScrollController _hoursController;
+  late final FixedExtentScrollController _minutesController;
   late final DateTime _now;
-  late DateTime _date;
-  late TimeOfDay _time;
+  late DateTime _startDate;
+  late TimeOfDay _startTime;
+  int _days = 30;
+  int _hours = 0;
+  int _minutes = 0;
   String? _error;
 
   @override
   void initState() {
     super.initState();
     _now = DateTime.now();
-    // Default to one day ahead so the target cannot expire while typing.
-    final tomorrow = _now.add(const Duration(days: 1));
-    _date = DateTime(tomorrow.year, tomorrow.month, tomorrow.day);
-    _time = TimeOfDay.fromDateTime(_now);
+    _startDate = DateTime(_now.year, _now.month, _now.day);
+    _startTime = TimeOfDay.fromDateTime(_now);
+    _daysController = FixedExtentScrollController(initialItem: _days);
+    _hoursController = FixedExtentScrollController(initialItem: _hours);
+    _minutesController = FixedExtentScrollController(initialItem: _minutes);
   }
 
   @override
   void dispose() {
     _titleController.dispose();
+    _daysController.dispose();
+    _hoursController.dispose();
+    _minutesController.dispose();
     super.dispose();
   }
 
-  DateTime get _target => DateTime(
-        _date.year,
-        _date.month,
-        _date.day,
-        _time.hour,
-        _time.minute,
+  DateTime get _start => DateTime(
+        _startDate.year,
+        _startDate.month,
+        _startDate.day,
+        _startTime.hour,
+        _startTime.minute,
       );
+
+  Duration get _duration => Duration(
+        days: _days,
+        hours: _hours,
+        minutes: _minutes,
+      );
+
+  void _updateDuration(int days, int hours, int minutes) {
+    // Rebuild on every change so the end-time preview stays in sync.
+    setState(() {
+      _days = days;
+      _hours = hours;
+      _minutes = minutes;
+      _error = null;
+    });
+  }
+
+  void _clearError() {
+    setState(() => _error = null);
+  }
 
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
       context: context,
-      initialDate: _date,
-      firstDate: DateTime(_now.year, _now.month, _now.day),
+      initialDate: _startDate,
+      firstDate: DateTime(2000),
       lastDate: DateTime(_now.year + 10, _now.month, _now.day),
     );
     if (picked != null && mounted) {
       setState(() {
-        _date = picked;
+        _startDate = picked;
         _error = null;
       });
     }
@@ -66,11 +97,11 @@ class _AddEventDialogState extends State<_AddEventDialog> {
   Future<void> _pickTime() async {
     final picked = await showTimePicker(
       context: context,
-      initialTime: _time,
+      initialTime: _startTime,
     );
     if (picked != null && mounted) {
       setState(() {
-        _time = picked;
+        _startTime = picked;
         _error = null;
       });
     }
@@ -78,22 +109,22 @@ class _AddEventDialogState extends State<_AddEventDialog> {
 
   void _submit() {
     final title = _titleController.text.trim();
-    final target = _target;
+    final duration = _duration;
     final now = DateTime.now();
     if (title.isEmpty) {
       setState(() => _error = '请输入事件名称');
       return;
     }
-    if (!target.isAfter(now)) {
-      setState(() => _error = '目标时间必须晚于当前时间');
+    if (duration <= Duration.zero) {
+      setState(() => _error = '请输入大于 0 的倒计时长');
       return;
     }
     Navigator.of(context).pop(
       CountdownEvent(
         id: '${now.microsecondsSinceEpoch}',
         title: title,
-        startedAt: now,
-        targetAt: target,
+        startedAt: _start,
+        duration: duration,
       ),
     );
   }
@@ -101,6 +132,8 @@ class _AddEventDialogState extends State<_AddEventDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final target = _start.add(_duration);
+
     return AlertDialog(
       title: const Text('添加倒计日'),
       content: SingleChildScrollView(
@@ -118,12 +151,12 @@ class _AddEventDialogState extends State<_AddEventDialog> {
                 border: OutlineInputBorder(),
                 counterText: '',
               ),
-              onChanged: (_) {
-                if (_error != null) setState(() => _error = null);
-              },
+              onChanged: (_) => _clearError(),
               onSubmitted: (_) => _submit(),
             ),
             const SizedBox(height: 16),
+            Text('开始时间', style: theme.textTheme.labelLarge),
+            const SizedBox(height: 8),
             Row(
               children: [
                 Expanded(
@@ -131,7 +164,7 @@ class _AddEventDialogState extends State<_AddEventDialog> {
                     onPressed: _pickDate,
                     icon: const Icon(Icons.calendar_today_outlined, size: 18),
                     label: Text(
-                      '${_date.year}-${_date.month.toString().padLeft(2, '0')}-${_date.day.toString().padLeft(2, '0')}',
+                      '${_startDate.year}-${_startDate.month.toString().padLeft(2, '0')}-${_startDate.day.toString().padLeft(2, '0')}',
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -141,10 +174,45 @@ class _AddEventDialogState extends State<_AddEventDialog> {
                   onPressed: _pickTime,
                   icon: const Icon(Icons.access_time_outlined, size: 18),
                   label: Text(
-                    '${_time.hour.toString().padLeft(2, '0')}:${_time.minute.toString().padLeft(2, '0')}',
+                    '${_startTime.hour.toString().padLeft(2, '0')}:${_startTime.minute.toString().padLeft(2, '0')}',
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 16),
+            Text('倒计时长', style: theme.textTheme.labelLarge),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 104,
+              child: Row(
+                children: [
+                  _DurationWheel(
+                    label: '天',
+                    max: 3650,
+                    controller: _daysController,
+                    onChanged: (v) => _updateDuration(v, _hours, _minutes),
+                    textStyle: theme.textTheme.titleMedium,
+                  ),
+                  _DurationWheel(
+                    label: '小时',
+                    max: 23,
+                    controller: _hoursController,
+                    onChanged: (v) => _updateDuration(_days, v, _minutes),
+                    textStyle: theme.textTheme.titleMedium,
+                  ),
+                  _DurationWheel(
+                    label: '分',
+                    max: 59,
+                    controller: _minutesController,
+                    onChanged: (v) => _updateDuration(_days, _hours, v),
+                    textStyle: theme.textTheme.titleMedium,
+                  ),
+                ],
+              ),
+            ),
+            Text(
+              '结束时间 ${_formatDateTime(target)}',
+              style: theme.textTheme.bodySmall,
             ),
             if (_error != null) ...[
               const SizedBox(height: 8),
@@ -163,6 +231,56 @@ class _AddEventDialogState extends State<_AddEventDialog> {
           child: const Text('添加'),
         ),
       ],
+    );
+  }
+
+  static String _formatDateTime(DateTime time) {
+    final month = time.month.toString().padLeft(2, '0');
+    final day = time.day.toString().padLeft(2, '0');
+    final hour = time.hour.toString().padLeft(2, '0');
+    final minute = time.minute.toString().padLeft(2, '0');
+    return '${time.year}-$month-$day $hour:$minute';
+  }
+}
+
+class _DurationWheel extends StatelessWidget {
+  const _DurationWheel({
+    required this.label,
+    required this.max,
+    required this.controller,
+    required this.onChanged,
+    required this.textStyle,
+  });
+
+  final String label;
+  final int max;
+  final FixedExtentScrollController controller;
+  final ValueChanged<int> onChanged;
+  final TextStyle? textStyle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.labelSmall),
+          Expanded(
+            child: CupertinoPicker.builder(
+              scrollController: controller,
+              itemExtent: 32,
+              squeeze: 1.15,
+              useMagnifier: true,
+              magnification: 1.05,
+              onSelectedItemChanged: onChanged,
+              childCount: max + 1,
+              itemBuilder: (context, index) => Center(
+                child: Text('$index', style: textStyle),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -183,6 +183,12 @@ class _CountdownHomePageState extends State<CountdownHomePage>
                         ),
                         const SizedBox(height: 4),
                         Text(
+                          '开始 ${_formatDate(event.startedAt)} · 时长 ${_formatDuration(event.duration)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        Text(
                           '目标 ${_formatDate(event.targetAt)} · ${_detail(remaining)}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -233,6 +239,17 @@ class _CountdownHomePageState extends State<CountdownHomePage>
     final minutes = remaining.inMinutes % 60;
     if (days > 0) return '余 $hours 小时 $minutes 分';
     return '余 $minutes 分';
+  }
+
+  static String _formatDuration(Duration duration) {
+    final days = duration.inDays;
+    final hours = duration.inHours % 24;
+    final minutes = duration.inMinutes % 60;
+    final parts = <String>[];
+    if (days > 0) parts.add('$days 天');
+    if (hours > 0) parts.add('$hours 小时');
+    if (minutes > 0) parts.add('$minutes 分');
+    return parts.isEmpty ? '0 分' : parts.join(' ');
   }
 
   static String _formatDate(DateTime time) {

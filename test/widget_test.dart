@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:super_countdown/main.dart';
@@ -25,7 +27,7 @@ void main() {
           'id': '1',
           'title': 'Persisted Event',
           'startedAt': now.microsecondsSinceEpoch,
-          'targetAt': now.add(const Duration(days: 10)).microsecondsSinceEpoch,
+          'durationMicros': const Duration(days: 10).inMicroseconds,
         },
       ]),
     });
@@ -36,5 +38,52 @@ void main() {
     expect(find.text('Persisted Event'), findsOneWidget);
     expect(find.text('重置'), findsOneWidget);
     expect(find.text('删除'), findsOneWidget);
+  });
+
+  testWidgets('adds an event with duration chosen from wheels', (tester) async {
+    await tester.pumpWidget(const CountdownApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('添加倒计日'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('开始时间'), findsOneWidget);
+    expect(find.text('倒计时长'), findsOneWidget);
+    expect(find.byType(CupertinoPicker), findsNWidgets(3));
+
+    await tester.enterText(find.byType(TextField), 'My Event');
+    final daysPicker = tester.widget<CupertinoPicker>(
+      find.byType(CupertinoPicker).first,
+    );
+    (daysPicker.scrollController as FixedExtentScrollController)
+        .jumpToItem(5);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('添加'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('My Event'), findsOneWidget);
+    expect(find.textContaining('时长 5 天'), findsOneWidget);
+  });
+
+  testWidgets('rejects zero duration', (tester) async {
+    await tester.pumpWidget(const CountdownApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('添加倒计日'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'Zero');
+    final daysPicker = tester.widget<CupertinoPicker>(
+      find.byType(CupertinoPicker).first,
+    );
+    (daysPicker.scrollController as FixedExtentScrollController)
+        .jumpToItem(0);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('添加'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('请输入大于 0 的倒计时长'), findsOneWidget);
   });
 }
