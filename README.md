@@ -35,8 +35,6 @@ flutter build apk --debug --no-pub
 adb install -r build\app\outputs\flutter-apk\app-debug.apk
 ```
 
-> 当前 `android/gradle.properties` 配置了本机 `127.0.0.1:12231` 的 SOCKS5 代理以便 Gradle 下载依赖；若关闭代理导致构建失败，删除 `-DsocksProxyHost=127.0.0.1 -DsocksProxyPort=12231` 两个参数即可。
-
 ## 使用说明
 
 1. 点右下角 `+`：输入名称，选择开始时间与倒计时长（滚轮），确认添加。
