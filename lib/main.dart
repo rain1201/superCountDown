@@ -7,6 +7,7 @@ import 'services/event_storage.dart';
 import 'services/root_overlay.dart';
 import 'services/root_request.dart';
 import 'widgets/add_event_dialog.dart';
+import 'widgets/settings_page.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -153,7 +154,22 @@ class _CountdownHomePageState extends State<CountdownHomePage>
     final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('倒计日')),
+      appBar: AppBar(
+        title: const Text('倒计日'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: '设置',
+            onPressed: () {
+              Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => const SettingsPage(),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
       body: _events.isEmpty
           ? Center(
               child: Column(

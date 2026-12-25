@@ -24,7 +24,17 @@ Future<void> startRootOverlay() async {
   }
 }
 
-/// Asks the running overlay service to refresh its count immediately.
+/// Ensures the overlay service is running, or refreshes it if already active.
+Future<void> ensureRootOverlay() async {
+  try {
+    await const MethodChannel('com.example.super_countdown/overlay')
+        .invokeMethod<void>('start');
+  } catch (_) {
+    // Overlay not available.
+  }
+}
+
+/// Asks the running overlay service to refresh its content immediately.
 Future<void> refreshRootOverlay() async {
   try {
     await const MethodChannel('com.example.super_countdown/overlay')

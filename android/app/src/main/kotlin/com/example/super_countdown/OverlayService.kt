@@ -14,9 +14,11 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
 import org.json.JSONArray
+import org.json.JSONObject
 import kotlin.math.roundToInt
 
 /**
@@ -71,17 +73,42 @@ class OverlayService : Service() {
     }
 
     internal fun refresh() {
-        overlayView?.text = "倒计日 · ${activeCount()} 个进行中"
+        val view = overlayView ?: return
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val settings = parseSettings(prefs.getString(KEY_SETTINGS, null))
+        if (!settings.enabled) {
+            view.visibility = View.GONE
+            return
+        }
+        val events = qualifyingEvents(
+            prefs.getString(KEY_EVENTS, null),
+            settings.thresholdDays,
+        )
+        if (events.isEmpty()) {
+            view.visibility = View.GONE
+            return
+        }
+        view.text = events.joinToString("\n") { "${it.title} · 剩 ${it.days} 天" }
+        // Android caps window alpha at 0.8 for FLAG_NOT_TOUCHABLE windows.
+        // Compensate so the effective opacity follows the configured value.
+        view.alpha = (opacityFor(events.first().days, settings) / MAX_WINDOW_ALPHA)
+            .coerceIn(0.0, 1.0).toFloat()
+        view.visibility = View.VISIBLE
     }
 
     private fun addOverlay() {
         val density = resources.displayMetrics.density
         val view = TextView(this).apply {
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.argb(130, 0, 0, 0))
-            setPadding((12 * density).roundToInt(), (6 * density).roundToInt(),
-                (12 * density).roundToInt(), (6 * density).roundToInt())
+            setBackgroundColor(Color.argb(200, 0, 0, 0))
+            setPadding(
+                (12 * density).roundToInt(),
+                (6 * density).roundToInt(),
+                (12 * density).roundToInt(),
+                (6 * density).roundToInt(),
+            )
             textSize = 15f
+            setLineSpacing(4 * density, 1f)
         }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -96,32 +123,64 @@ class OverlayService : Service() {
             gravity = Gravity.TOP or Gravity.END
             x = (12 * density).roundToInt()
             y = (60 * density).roundToInt()
+            alpha = MAX_WINDOW_ALPHA
         }
         windowManager.addView(view, params)
         overlayView = view
     }
 
-    private fun activeCount(): Int {
+    private fun parseSettings(raw: String?): Settings {
+        if (raw == null) return Settings()
         return try {
-            val raw = getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
-                .getString("flutter.countdown_events", null) ?: return 0
-            val events = JSONArray(raw)
+            val o = JSONObject(raw)
+            Settings(
+                enabled = o.optBoolean("enabled", true),
+                thresholdDays = o.optInt("thresholdDays", 30),
+                initialOpacity = o.optDouble("initialOpacity", 0.4),
+                maxOpacity = o.optDouble("maxOpacity", 1.0),
+            )
+        } catch (_: Exception) {
+            Settings()
+        }
+    }
+
+    /** Returns qualifying active events sorted by soonest target time. */
+    private fun qualifyingEvents(raw: String?, thresholdDays: Int): List<ShownEvent> {
+        if (raw == null) return emptyList()
+        return try {
+            val arr = JSONArray(raw)
             val nowMicros = System.currentTimeMillis() * 1000L
-            var count = 0
-            for (i in 0 until events.length()) {
-                val event = events.getJSONObject(i)
+            val result = mutableListOf<ShownEvent>()
+            for (i in 0 until arr.length()) {
+                val event = arr.getJSONObject(i)
                 val startedAt = event.getLong("startedAt")
                 val targetAt = if (event.has("durationMicros")) {
                     startedAt + event.getLong("durationMicros")
                 } else {
                     event.getLong("targetAt")
                 }
-                if (targetAt > nowMicros) count++
+                val remainingMicros = targetAt - nowMicros
+                if (remainingMicros <= 0) continue
+                val days = remainingMicros / DAY_MICROS
+                if (thresholdDays <= 0 || days <= thresholdDays) {
+                    result.add(ShownEvent(event.optString("title", ""), days, targetAt))
+                }
             }
-            count
+            result.sortBy { it.targetAt }
+            result
         } catch (_: Exception) {
-            0
+            emptyList()
         }
+    }
+
+    /** Linear opacity from initial (at threshold days) to max (at 0 days). */
+    private fun opacityFor(days: Long, settings: Settings): Double {
+        val max = settings.maxOpacity.coerceIn(MIN_OPACITY, 1.0)
+        val initial = settings.initialOpacity.coerceIn(MIN_OPACITY, 1.0)
+        if (settings.thresholdDays <= 0) return max
+        val ratio = ((settings.thresholdDays - days).toDouble() / settings.thresholdDays)
+            .coerceIn(0.0, 1.0)
+        return (initial + (max - initial) * ratio).coerceIn(MIN_OPACITY, 1.0)
     }
 
     private fun buildNotification(): Notification {
@@ -143,9 +202,28 @@ class OverlayService : Service() {
             .build()
     }
 
+    private data class Settings(
+        val enabled: Boolean = true,
+        val thresholdDays: Int = 30,
+        val initialOpacity: Double = 0.4,
+        val maxOpacity: Double = 1.0,
+    )
+
+    private data class ShownEvent(
+        val title: String,
+        val days: Long,
+        val targetAt: Long,
+    )
+
     companion object {
         private const val NOTIFICATION_ID = 1
         private const val CHANNEL_ID = "countdown_overlay"
+        private const val PREFS_NAME = "FlutterSharedPreferences"
+        private const val KEY_SETTINGS = "flutter.overlay_settings"
+        private const val KEY_EVENTS = "flutter.countdown_events"
+        private const val DAY_MICROS = 86_400_000_000L
+        private const val MIN_OPACITY = 0.05
+        private const val MAX_WINDOW_ALPHA = 0.8f
 
         @Volatile
         private var instance: OverlayService? = null

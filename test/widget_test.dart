@@ -86,4 +86,26 @@ void main() {
 
     expect(find.text('请输入大于 0 的倒计时长'), findsOneWidget);
   });
+
+  testWidgets('settings page renders overlay controls and persists switch',
+      (tester) async {
+    await tester.pumpWidget(const CountdownApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('悬浮窗开关'), findsOneWidget);
+    expect(find.text('出现时间'), findsOneWidget);
+    expect(find.text('初始不透明度'), findsOneWidget);
+    expect(find.text('最高不透明度'), findsOneWidget);
+
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('overlay_settings');
+    expect(raw, isNotNull);
+    expect((jsonDecode(raw!) as Map<String, dynamic>)['enabled'], isFalse);
+  });
 }
