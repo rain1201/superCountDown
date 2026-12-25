@@ -83,6 +83,15 @@ class OverlayService : Service() {
         val view = overlayView ?: return
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val settings = parseSettings(prefs.getString(KEY_SETTINGS, null))
+        applyStyle(view, settings)
+        applyLayout(view, settings)
+        if (previewRequested) {
+            view.text = "示例倒计时 · 剩 12 天\n另一个事件 · 剩 3 天"
+            val mid = (settings.initialOpacity + settings.maxOpacity) / 2.0
+            view.alpha = (mid / MAX_WINDOW_ALPHA).coerceIn(0.0, 1.0).toFloat()
+            view.visibility = View.VISIBLE
+            return
+        }
         if (!settings.enabled) {
             view.visibility = View.GONE
             return
@@ -95,8 +104,6 @@ class OverlayService : Service() {
             view.visibility = View.GONE
             return
         }
-        applyStyle(view, settings)
-        applyLayout(view, settings)
         view.text = events.joinToString("\n") { "${it.title} · 剩 ${it.days} 天" }
         // Android caps window alpha at 0.8 for FLAG_NOT_TOUCHABLE windows.
         // Compensate so the effective opacity follows the configured value.
@@ -297,11 +304,19 @@ class OverlayService : Service() {
         @Volatile
         private var instance: OverlayService? = null
 
+        @Volatile
+        private var previewRequested = false
+
         fun start(context: Context) {
             context.startForegroundService(Intent(context, OverlayService::class.java))
         }
 
         fun refresh() {
+            instance?.refresh()
+        }
+
+        fun setPreview(active: Boolean) {
+            previewRequested = active
             instance?.refresh()
         }
     }

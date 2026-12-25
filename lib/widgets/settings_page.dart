@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../models/overlay_settings.dart';
@@ -19,6 +21,13 @@ class _SettingsPageState extends State<SettingsPage> {
   void initState() {
     super.initState();
     _load();
+    unawaited(startOverlayPreview());
+  }
+
+  @override
+  void dispose() {
+    unawaited(stopOverlayPreview());
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -52,6 +61,17 @@ class _SettingsPageState extends State<SettingsPage> {
           ? const Center(child: CircularProgressIndicator())
           : ListView(
               children: [
+                Card(
+                  margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Text(
+                      '正在用示例文字预览悬浮窗，调整下方选项可实时查看效果；'
+                      '预览不透明度取初始与最高的中间值。',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+                ),
                 const _SectionTitle('显示'),
                 SwitchListTile(
                   title: const Text('悬浮窗开关'),

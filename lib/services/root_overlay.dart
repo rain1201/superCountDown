@@ -34,6 +34,26 @@ Future<void> ensureRootOverlay() async {
   }
 }
 
+/// Shows sample overlay text while the settings page is open.
+Future<void> startOverlayPreview() async {
+  try {
+    await const MethodChannel('com.example.super_countdown/overlay')
+        .invokeMethod<void>('previewStart');
+  } catch (_) {
+    // Overlay not available.
+  }
+}
+
+/// Restores the real countdown overlay when leaving the settings page.
+Future<void> stopOverlayPreview() async {
+  try {
+    await const MethodChannel('com.example.super_countdown/overlay')
+        .invokeMethod<void>('previewStop');
+  } catch (_) {
+    // Overlay not available.
+  }
+}
+
 /// Asks the running overlay service to refresh its content immediately.
 Future<void> refreshRootOverlay() async {
   try {

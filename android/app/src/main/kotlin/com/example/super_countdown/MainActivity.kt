@@ -16,6 +16,14 @@ class MainActivity : FlutterActivity() {
                         OverlayService.refresh()
                         result.success(null)
                     }
+                    "previewStart" -> runCatching {
+                        OverlayService.start(this)
+                        OverlayService.setPreview(true)
+                    }.fold({ result.success(null) }, { result.error("OVERLAY", it.message, null) })
+                    "previewStop" -> {
+                        OverlayService.setPreview(false)
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             }
