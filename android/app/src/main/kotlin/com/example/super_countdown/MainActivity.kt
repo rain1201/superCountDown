@@ -24,6 +24,10 @@ class MainActivity : FlutterActivity() {
                         OverlayService.setPreview(false)
                         result.success(null)
                     }
+                    "widgetRefresh" -> {
+                        CountdownWidgetProvider.updateAll(this)
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             }

@@ -36,6 +36,17 @@
             android:name="flutterEmbedding"
             android:value="2" />
         <receiver
+            android:name=".CountdownWidgetProvider"
+            android:exported="true"
+            android:label="倒计日">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info" />
+        </receiver>
+        <receiver
             android:name=".BootReceiver"
             android:enabled="true"
             android:exported="false"

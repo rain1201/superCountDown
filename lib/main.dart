@@ -6,6 +6,7 @@ import 'models/countdown_event.dart';
 import 'services/event_storage.dart';
 import 'services/root_overlay.dart';
 import 'services/root_request.dart';
+import 'services/widget_bridge.dart';
 import 'widgets/add_event_dialog.dart';
 import 'widgets/settings_page.dart';
 
@@ -14,6 +15,7 @@ void main() {
   runApp(const CountdownApp());
   // Request Magisk root, then keep a click-through countdown overlay on top.
   unawaited(_initRootOverlay());
+  unawaited(refreshWidgets());
 }
 
 Future<void> _initRootOverlay() async {
@@ -77,6 +79,7 @@ class _CountdownHomePageState extends State<CountdownHomePage>
             ..clear()
             ..addAll(loaded);
         });
+        unawaited(refreshWidgets());
         return;
       } catch (_) {
         await Future<void>.delayed(const Duration(milliseconds: 500));
@@ -99,6 +102,7 @@ class _CountdownHomePageState extends State<CountdownHomePage>
   Future<void> _save() async {
     await _storage?.save(_events);
     await refreshRootOverlay();
+    await refreshWidgets();
   }
 
   Future<void> _addEvent() async {
