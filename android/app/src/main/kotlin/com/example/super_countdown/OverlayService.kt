@@ -10,9 +10,12 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -31,6 +34,8 @@ class OverlayService : Service() {
         getSystemService(Context.WINDOW_SERVICE) as WindowManager
     }
     private var overlayView: TextView? = null
+    private var lastLayoutKey: String? = null
+    private var lastStyleKey: String? = null
     private val unlockReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             // CE storage (SharedPreferences) becomes readable after unlock.
@@ -68,6 +73,8 @@ class OverlayService : Service() {
         handler.removeCallbacks(tick)
         overlayView?.let { runCatching { windowManager.removeView(it) } }
         overlayView = null
+        lastLayoutKey = null
+        lastStyleKey = null
         if (instance === this) instance = null
         super.onDestroy()
     }
@@ -88,6 +95,8 @@ class OverlayService : Service() {
             view.visibility = View.GONE
             return
         }
+        applyStyle(view, settings)
+        applyLayout(view, settings)
         view.text = events.joinToString("\n") { "${it.title} · 剩 ${it.days} 天" }
         // Android caps window alpha at 0.8 for FLAG_NOT_TOUCHABLE windows.
         // Compensate so the effective opacity follows the configured value.
@@ -97,18 +106,54 @@ class OverlayService : Service() {
     }
 
     private fun addOverlay() {
+        val view = TextView(this)
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        ).apply { alpha = MAX_WINDOW_ALPHA }
+        windowManager.addView(view, params)
+        overlayView = view
+    }
+
+    private fun applyStyle(view: TextView, s: Settings) {
+        val key = "${s.backgroundStyle}|${s.textSizeSp}|${s.paddingDp}|${s.cornerRadiusDp}|${s.boldText}"
+        if (key == lastStyleKey) return
+        lastStyleKey = key
         val density = resources.displayMetrics.density
-        val view = TextView(this).apply {
-            setTextColor(Color.WHITE)
-            setBackgroundColor(Color.argb(200, 0, 0, 0))
-            setPadding(
-                (12 * density).roundToInt(),
-                (6 * density).roundToInt(),
-                (12 * density).roundToInt(),
-                (6 * density).roundToInt(),
-            )
-            textSize = 15f
-            setLineSpacing(4 * density, 1f)
+        val (bg, fg) = colorsFor(s.backgroundStyle)
+        view.background = GradientDrawable().apply {
+            setColor(bg)
+            cornerRadius = s.cornerRadiusDp * density
+        }
+        view.setTextColor(fg)
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, s.textSizeSp.toFloat())
+        view.typeface = if (s.boldText) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        val pad = (s.paddingDp * density).roundToInt()
+        val vPad = (s.paddingDp * 0.6 * density).roundToInt()
+        view.setPadding(pad, vPad, pad, vPad)
+        view.setLineSpacing(4 * density, 1f)
+    }
+
+    private fun applyLayout(view: TextView, s: Settings) {
+        val key = "${s.horizontalAlignment}|${s.verticalAlignment}|${s.offsetXDp}|${s.offsetYDp}"
+        if (key == lastLayoutKey) return
+        lastLayoutKey = key
+        val density = resources.displayMetrics.density
+        val hGravity = when (s.horizontalAlignment) {
+            0 -> Gravity.START
+            1 -> Gravity.CENTER_HORIZONTAL
+            else -> Gravity.END
+        }
+        val vGravity = when (s.verticalAlignment) {
+            0 -> Gravity.TOP
+            1 -> Gravity.CENTER_VERTICAL
+            else -> Gravity.BOTTOM
         }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -120,13 +165,19 @@ class OverlayService : Service() {
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.TOP or Gravity.END
-            x = (12 * density).roundToInt()
-            y = (60 * density).roundToInt()
+            gravity = hGravity or vGravity
+            x = (s.offsetXDp * density).roundToInt()
+            y = (s.offsetYDp * density).roundToInt()
             alpha = MAX_WINDOW_ALPHA
         }
-        windowManager.addView(view, params)
-        overlayView = view
+        windowManager.updateViewLayout(view, params)
+    }
+
+    private fun colorsFor(style: Int): Pair<Int, Int> = when (style) {
+        1 -> Color.argb(200, 255, 255, 255) to Color.rgb(30, 30, 30)
+        2 -> Color.argb(200, 20, 60, 120) to Color.WHITE
+        3 -> Color.argb(200, 20, 100, 70) to Color.WHITE
+        else -> Color.argb(200, 0, 0, 0) to Color.WHITE
     }
 
     private fun parseSettings(raw: String?): Settings {
@@ -138,6 +189,15 @@ class OverlayService : Service() {
                 thresholdDays = o.optInt("thresholdDays", 30),
                 initialOpacity = o.optDouble("initialOpacity", 0.4),
                 maxOpacity = o.optDouble("maxOpacity", 1.0),
+                horizontalAlignment = o.optInt("horizontalAlignment", 2),
+                verticalAlignment = o.optInt("verticalAlignment", 0),
+                offsetXDp = o.optInt("offsetXDp", 12),
+                offsetYDp = o.optInt("offsetYDp", 60),
+                textSizeSp = o.optInt("textSizeSp", 15),
+                paddingDp = o.optInt("paddingDp", 10),
+                cornerRadiusDp = o.optInt("cornerRadiusDp", 0),
+                backgroundStyle = o.optInt("backgroundStyle", 0),
+                boldText = o.optBoolean("boldText", false),
             )
         } catch (_: Exception) {
             Settings()
@@ -207,6 +267,15 @@ class OverlayService : Service() {
         val thresholdDays: Int = 30,
         val initialOpacity: Double = 0.4,
         val maxOpacity: Double = 1.0,
+        val horizontalAlignment: Int = 2,
+        val verticalAlignment: Int = 0,
+        val offsetXDp: Int = 12,
+        val offsetYDp: Int = 60,
+        val textSizeSp: Int = 15,
+        val paddingDp: Int = 10,
+        val cornerRadiusDp: Int = 0,
+        val backgroundStyle: Int = 0,
+        val boldText: Boolean = false,
     )
 
     private data class ShownEvent(

@@ -8,6 +8,15 @@ void main() {
     expect(settings.thresholdDays, 30);
     expect(settings.initialOpacity, 0.4);
     expect(settings.maxOpacity, 1.0);
+    expect(settings.horizontalAlignment, 2);
+    expect(settings.verticalAlignment, 0);
+    expect(settings.offsetXDp, 12);
+    expect(settings.offsetYDp, 60);
+    expect(settings.textSizeSp, 15);
+    expect(settings.paddingDp, 10);
+    expect(settings.cornerRadiusDp, 0);
+    expect(settings.backgroundStyle, 0);
+    expect(settings.boldText, isFalse);
   });
 
   test('JSON round-trip preserves all fields', () {
@@ -16,12 +25,21 @@ void main() {
       thresholdDays: 7,
       initialOpacity: 0.25,
       maxOpacity: 0.9,
+      horizontalAlignment: 0,
+      verticalAlignment: 2,
+      offsetXDp: 24,
+      offsetYDp: 100,
+      textSizeSp: 20,
+      paddingDp: 14,
+      cornerRadiusDp: 8,
+      backgroundStyle: 2,
+      boldText: true,
     );
     final decoded = OverlaySettings.fromJson(settings.toJson());
     expect(decoded, settings);
     expect(decoded.copyWith(enabled: true).enabled, isTrue);
-    expect(decoded.thresholdDays, 7);
-    expect(decoded.initialOpacity, 0.25);
-    expect(decoded.maxOpacity, 0.9);
+    expect(decoded.horizontalAlignment, 0);
+    expect(decoded.cornerRadiusDp, 8);
+    expect(decoded.boldText, isTrue);
   });
 }

@@ -99,7 +99,6 @@ void main() {
     expect(find.text('出现时间'), findsOneWidget);
     expect(find.text('初始不透明度'), findsOneWidget);
     expect(find.text('最高不透明度'), findsOneWidget);
-
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
 
@@ -107,5 +106,11 @@ void main() {
     final raw = prefs.getString('overlay_settings');
     expect(raw, isNotNull);
     expect((jsonDecode(raw!) as Map<String, dynamic>)['enabled'], isFalse);
+
+    await tester.scrollUntilVisible(find.text('样式'), 300);
+    expect(find.text('位置'), findsOneWidget);
+    expect(find.text('样式'), findsOneWidget);
+    expect(find.text('水平对齐'), findsOneWidget);
+    expect(find.text('垂直对齐'), findsOneWidget);
   });
 }
